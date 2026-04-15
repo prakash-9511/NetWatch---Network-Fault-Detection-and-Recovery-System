@@ -1,0 +1,1294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<link rel="icon" type="image/png" href="Picture1.png">
+<title>NetWatch — Network Fault Detection System</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600;700&family=Syne:wght@400;600;700;800&display=swap');
+
+  :root {
+    --bg:        #050a0f;
+    --bg2:       #090f17;
+    --bg3:       #0d1520;
+    --panel:     #0b1422;
+    --border:    #1a2d45;
+    --accent:    #00d4ff;
+    --accent2:   #0088ff;
+    --green:     #00ff88;
+    --red:       #ff3355;
+    --yellow:    #ffcc00;
+    --orange:    #ff7722;
+    --text:      #c8dff0;
+    --text2:     #6b90b0;
+    --text3:     #3a5570;
+    --router:    #0088ff;
+    --switch:    #00cc66;
+    --pc:        #aa66ff;
+    --glow:      0 0 20px rgba(0,212,255,0.3);
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ── TOP BAR ── */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 24px;
+    height: 52px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg2);
+    flex-shrink: 0;
+    z-index: 10;
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 18px;
+    color: var(--accent);
+    letter-spacing: 2px;
+  }
+
+  .logo-icon {
+    width: 28px; height: 28px;
+    border: 2px solid var(--accent);
+    border-radius: 6px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px;
+  }
+
+  .topbar-status {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+
+  .status-pill {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    font-size: 11px;
+    background: var(--bg3);
+    color: var(--text2);
+  }
+
+  .status-pill .dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--text3);
+    animation: none;
+  }
+
+  .status-pill.ok   .dot { background: var(--green); animation: pulse-green 2s infinite; }
+  .status-pill.warn .dot { background: var(--yellow); animation: pulse-yellow 1s infinite; }
+  .status-pill.err  .dot { background: var(--red);   animation: pulse-red 0.6s infinite; }
+
+  @keyframes pulse-green  { 0%,100%{box-shadow:0 0 0 0 rgba(0,255,136,0.4)} 50%{box-shadow:0 0 0 5px rgba(0,255,136,0)} }
+  @keyframes pulse-yellow { 0%,100%{box-shadow:0 0 0 0 rgba(255,204,0,0.4)}  50%{box-shadow:0 0 0 5px rgba(255,204,0,0)} }
+  @keyframes pulse-red    { 0%,100%{box-shadow:0 0 0 0 rgba(255,51,85,0.5)}  50%{box-shadow:0 0 0 5px rgba(255,51,85,0)} }
+
+  .topbar-btns { display: flex; gap: 8px; }
+
+  .btn {
+    padding: 6px 14px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg3);
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.15s;
+    letter-spacing: 0.5px;
+  }
+
+  .btn:hover { border-color: var(--accent); color: var(--accent); background: rgba(0,212,255,0.05); }
+  .btn.primary { background: var(--accent); color: #000; border-color: var(--accent); font-weight: 600; }
+  .btn.primary:hover { background: #00b8dd; box-shadow: 0 0 15px rgba(0,212,255,0.4); }
+  .btn.danger { border-color: var(--red); color: var(--red); }
+  .btn.danger:hover { background: rgba(255,51,85,0.1); }
+  .btn.success { border-color: var(--green); color: var(--green); }
+  .btn.success:hover { background: rgba(0,255,136,0.05); }
+
+  /* ── MAIN LAYOUT ── */
+  .main {
+    display: grid;
+    grid-template-columns: 260px 1fr 280px;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* ── LEFT PANEL ── */
+  .panel-left {
+    border-right: 1px solid var(--border);
+    background: var(--panel);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .panel-section {
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .panel-title {
+    padding: 10px 14px;
+    font-size: 9px;
+    letter-spacing: 2px;
+    color: var(--text3);
+    font-weight: 600;
+    text-transform: uppercase;
+    background: var(--bg2);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .node-list {
+    overflow-y: auto;
+    max-height: 200px;
+    padding: 6px;
+  }
+
+  .node-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background 0.12s;
+    margin-bottom: 2px;
+  }
+
+  .node-item:hover { background: rgba(0,212,255,0.06); }
+  .node-item.selected { background: rgba(0,212,255,0.1); border: 1px solid rgba(0,212,255,0.2); }
+
+  .node-badge {
+    width: 26px; height: 26px;
+    border-radius: 6px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px;
+    flex-shrink: 0;
+  }
+
+  .node-badge.router { background: rgba(0,136,255,0.2); color: var(--router); border: 1px solid rgba(0,136,255,0.3); }
+  .node-badge.switch { background: rgba(0,204,102,0.15); color: var(--switch); border: 1px solid rgba(0,204,102,0.3); }
+  .node-badge.pc     { background: rgba(170,102,255,0.15); color: var(--pc);  border: 1px solid rgba(170,102,255,0.3); }
+
+  .node-info { flex: 1; min-width: 0; }
+  .node-name { font-size: 12px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .node-type { font-size: 10px; color: var(--text3); }
+
+  .node-status-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .node-status-dot.up   { background: var(--green); box-shadow: 0 0 6px var(--green); }
+  .node-status-dot.down { background: var(--red);   box-shadow: 0 0 6px var(--red);   }
+  .node-status-dot.unknown { background: var(--text3); }
+
+  /* PATH FINDER */
+  .path-section { padding: 12px; }
+
+  .path-select {
+    width: 100%;
+    margin-bottom: 8px;
+    padding: 7px 10px;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    cursor: pointer;
+    outline: none;
+  }
+
+  .path-select:focus { border-color: var(--accent); }
+
+  .path-result {
+    margin-top: 10px;
+    padding: 10px;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 11px;
+    color: var(--text2);
+    min-height: 60px;
+  }
+
+  .path-hop {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 4px;
+    color: var(--accent);
+  }
+
+  .path-hop:not(:last-child)::after { content: '→'; color: var(--text3); margin-left: 4px; }
+
+  /* ── CENTER: TOPOLOGY ── */
+  .topology-area {
+    position: relative;
+    background: var(--bg);
+    overflow: hidden;
+  }
+
+  .topology-header {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(5,10,15,0.8);
+    backdrop-filter: blur(10px);
+    z-index: 5;
+  }
+
+  .topo-title { font-size: 11px; color: var(--text2); letter-spacing: 1px; }
+
+  .topo-controls { display: flex; gap: 6px; }
+
+  #topology-svg {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* SVG styles */
+  .link-line { stroke: #1a3050; stroke-width: 2; cursor: pointer; transition: stroke 0.3s; }
+  .link-line:hover { stroke: var(--accent); stroke-width: 3; }
+  .link-line.active-path { stroke: var(--green); stroke-width: 3; animation: dash-flow 1s linear infinite; }
+  .link-line.reroute-path { stroke: var(--yellow); stroke-width: 3; animation: dash-flow 0.6s linear infinite; }
+  .link-line.failed { stroke: var(--red); stroke-width: 2; stroke-dasharray: 6,4; }
+
+  @keyframes dash-flow {
+    to { stroke-dashoffset: -20; }
+  }
+
+  .node-circle { cursor: pointer; transition: all 0.2s; }
+  .node-circle:hover { filter: brightness(1.3); }
+
+  .node-label {
+    fill: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    text-anchor: middle;
+    pointer-events: none;
+  }
+
+  .node-status-ring { fill: none; stroke-width: 2; }
+
+  /* Packet animation */
+  .packet-dot {
+    r: 5;
+    fill: var(--accent);
+    filter: drop-shadow(0 0 4px var(--accent));
+  }
+
+  /* ── RIGHT PANEL ── */
+  .panel-right {
+    border-left: 1px solid var(--border);
+    background: var(--panel);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .fault-log {
+    flex: 1;
+    overflow-y: auto;
+    padding: 6px;
+  }
+
+  .fault-item {
+    padding: 8px 10px;
+    border-radius: 6px;
+    border-left: 3px solid var(--text3);
+    background: var(--bg3);
+    margin-bottom: 4px;
+    animation: slide-in 0.3s ease;
+  }
+
+  @keyframes slide-in { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: translateX(0); } }
+
+  .fault-item.critical { border-left-color: var(--red);    background: rgba(255,51,85,0.05); }
+  .fault-item.warning  { border-left-color: var(--yellow); background: rgba(255,204,0,0.04); }
+  .fault-item.info     { border-left-color: var(--accent); background: rgba(0,212,255,0.04); }
+  .fault-item.success  { border-left-color: var(--green);  background: rgba(0,255,136,0.04); }
+
+  .fault-msg { font-size: 11px; color: var(--text); margin-bottom: 3px; }
+  .fault-time { font-size: 10px; color: var(--text3); }
+
+  /* STATS */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    padding: 10px;
+  }
+
+  .stat-card {
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px;
+  }
+
+  .stat-val {
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--accent);
+    font-family: 'Syne', sans-serif;
+    line-height: 1;
+  }
+
+  .stat-val.red    { color: var(--red); }
+  .stat-val.green  { color: var(--green); }
+  .stat-val.yellow { color: var(--yellow); }
+
+  .stat-label {
+    font-size: 9px;
+    color: var(--text3);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin-top: 4px;
+  }
+
+  /* WIRESHARK SECTION */
+  .ws-section { padding: 10px; }
+
+  .ws-link-list {
+    max-height: 100px;
+    overflow-y: auto;
+  }
+
+  .ws-link-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 5px 8px;
+    border-radius: 5px;
+    margin-bottom: 3px;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    font-size: 11px;
+    color: var(--text2);
+  }
+
+  .ws-link-item .btn { padding: 3px 8px; font-size: 10px; }
+
+  /* SCROLLBARS */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--text3); }
+
+  /* GRID OVERLAY */
+  .topology-area::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,212,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+  }
+
+  /* MODAL */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.7);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    backdrop-filter: blur(4px);
+  }
+
+  .modal-overlay.show { display: flex; }
+
+  .modal {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+    width: 420px;
+    max-width: 90vw;
+  }
+
+  .modal-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--accent);
+    margin-bottom: 16px;
+  }
+
+  .modal-field { margin-bottom: 14px; }
+  .modal-label { font-size: 10px; color: var(--text3); letter-spacing: 1px; text-transform: uppercase; margin-bottom: 5px; }
+  .modal-input {
+    width: 100%;
+    padding: 8px 12px;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    outline: none;
+  }
+  .modal-input:focus { border-color: var(--accent); }
+
+  .modal-btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+
+  /* NOTIFICATION */
+  .notif {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    padding: 12px 18px;
+    border-radius: 8px;
+    border-left: 4px solid var(--accent);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    font-size: 12px;
+    color: var(--text);
+    z-index: 200;
+    animation: notif-in 0.3s ease;
+    max-width: 320px;
+  }
+
+  .notif.err { border-left-color: var(--red); }
+  .notif.ok  { border-left-color: var(--green); }
+
+  @keyframes notif-in { from { opacity:0; transform: translateY(10px); } to { opacity:1; transform: translateY(0); } }
+
+  .tag {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-size: 10px;
+    background: rgba(0,212,255,0.1);
+    color: var(--accent);
+    border: 1px solid rgba(0,212,255,0.2);
+    margin-right: 4px;
+  }
+</style>
+</head>
+<body>
+
+<!-- ── TOP BAR ── -->
+<div class="topbar">
+  <div class="logo">
+    <div class="logo-icon">⬡</div>
+    NETWATCH
+  </div>
+
+  <div class="topbar-status">
+    <div class="status-pill" id="gns3-pill">
+      <div class="dot"></div>
+      <span>GNS3 Disconnected</span>
+    </div>
+    <div class="status-pill" id="monitor-pill">
+      <div class="dot"></div>
+      <span>Monitor Off</span>
+    </div>
+  </div>
+
+  <div class="topbar-btns">
+    <button class="btn" onclick="fetchTopology()">↺ Refresh</button>
+    <button class="btn success" id="monitor-btn" onclick="toggleMonitor()">▶ Start Monitor</button>
+    <button class="btn primary" onclick="startAllNodes()">⚡ Start All Nodes</button>
+    <button class="btn" onclick="openSettings()">⚙ Settings</button>
+  </div>
+</div>
+
+<!-- ── MAIN ── -->
+<div class="main">
+
+  <!-- ── LEFT PANEL ── -->
+  <div class="panel-left">
+    <!-- Stats -->
+    <div class="panel-section">
+      <div class="panel-title">Network Status</div>
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-val" id="stat-nodes">0</div>
+          <div class="stat-label">Nodes</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val green" id="stat-up">0</div>
+          <div class="stat-label">Online</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val red" id="stat-down">0</div>
+          <div class="stat-label">Failed</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val yellow" id="stat-faults">0</div>
+          <div class="stat-label">Alerts</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Node List -->
+    <div class="panel-section" style="flex:1; overflow:hidden; display:flex; flex-direction:column;">
+      <div class="panel-title">Nodes</div>
+      <div class="node-list" id="node-list"></div>
+    </div>
+
+    <!-- Path Finder -->
+    <div class="panel-section">
+      <div class="panel-title">Path Finder</div>
+      <div class="path-section">
+        <select class="path-select" id="path-src">
+          <option value="">Source Node</option>
+        </select>
+        <select class="path-select" id="path-dst">
+          <option value="">Destination Node</option>
+        </select>
+        <div style="display:flex;gap:6px;margin-bottom:8px;">
+          <button class="btn" style="flex:1" onclick="findPath()">Find Path</button>
+          <button class="btn" style="flex:1" onclick="findAllPaths()">All Paths</button>
+        </div>
+        <div class="path-result" id="path-result">
+          <span style="color:var(--text3)">Select source and destination nodes...</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Simulate Fault -->
+    <div class="panel-section">
+      <div class="panel-title">Fault Simulation</div>
+      <div class="path-section">
+        <select class="path-select" id="fault-node">
+          <option value="">Select Node to Fail</option>
+        </select>
+        <div style="display:flex;gap:6px;">
+          <button class="btn danger" style="flex:1" onclick="simulateFault()">⚡ Simulate Fault</button>
+          <button class="btn success" style="flex:1" onclick="recoverNode()">↺ Recover</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── CENTER: TOPOLOGY ── -->
+  <div class="topology-area">
+    <div class="topology-header">
+      <div class="topo-title">NETWORK TOPOLOGY — LIVE VIEW</div>
+      <div class="topo-controls">
+        <button class="btn" onclick="resetZoom()">⊙ Reset</button>
+        <button class="btn" onclick="layoutForce()">⊛ Auto Layout</button>
+      </div>
+    </div>
+    <svg id="topology-svg"></svg>
+  </div>
+
+  <!-- ── RIGHT PANEL ── -->
+  <div class="panel-right">
+    <!-- Live Event Log -->
+    <div class="panel-section" style="flex:1;overflow:hidden;display:flex;flex-direction:column;">
+      <div class="panel-title" style="display:flex;justify-content:space-between;align-items:center;">
+        <span>Event Log</span>
+        <button class="btn" style="padding:2px 8px;font-size:9px;" onclick="clearLog()">Clear</button>
+      </div>
+      <div class="fault-log" id="fault-log">
+        <div style="padding:20px;text-align:center;color:var(--text3)">Waiting for events...</div>
+      </div>
+    </div>
+
+    <!-- Wireshark -->
+    <div class="panel-section">
+      <div class="panel-title">Wireshark Capture</div>
+      <div class="ws-section">
+        <div class="ws-link-list" id="ws-link-list">
+          <div style="color:var(--text3);font-size:11px;padding:4px">Load topology to see links...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Rerouting -->
+    <div class="panel-section">
+      <div class="panel-title">Rerouting Controls</div>
+      <div style="padding:10px;display:flex;flex-direction:column;gap:6px;">
+        <select class="path-select" id="reroute-src">
+          <option value="">Source</option>
+        </select>
+        <select class="path-select" id="reroute-dst">
+          <option value="">Destination</option>
+        </select>
+        <select class="path-select" id="reroute-avoid">
+          <option value="">Avoid Node (failed)</option>
+        </select>
+        <button class="btn primary" onclick="triggerReroute()">↺ Calculate Reroute</button>
+        <div id="reroute-result" style="font-size:11px;color:var(--text3);padding:6px;background:var(--bg3);border-radius:5px;min-height:40px;"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── SETTINGS MODAL ── -->
+<div class="modal-overlay" id="settings-modal">
+  <div class="modal">
+    <div class="modal-title">⚙ Configuration</div>
+    <div class="modal-field">
+      <div class="modal-label">Backend URL</div>
+      <input class="modal-input" id="cfg-backend" value="http://localhost:5000" />
+    </div>
+    <div class="modal-field">
+      <div class="modal-label">GNS3 Project ID</div>
+      <input class="modal-input" id="cfg-project" placeholder="Paste your GNS3 project UUID here" />
+    </div>
+    <div class="modal-field">
+      <div class="modal-label">Poll Interval (seconds)</div>
+      <input class="modal-input" id="cfg-interval" value="5" type="number" min="2" max="60"/>
+    </div>
+    <div class="modal-btns">
+      <button class="btn" onclick="closeSettings()">Cancel</button>
+      <button class="btn primary" onclick="saveSettings()">Save</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── CONFIG ───────────────────────────────
+let BACKEND = localStorage.getItem('backend') || 'http://localhost:5000';
+let socket = null;
+let nodes = {};
+let links = [];
+let selectedNode = null;
+let monitoring = false;
+let highlightedPath = [];
+let svg, simulation, g, linkSel, nodeSel, labelSel;
+let faultCount = 0;
+
+// ─── SOCKET ───────────────────────────────
+function connectSocket() {
+  if (socket) socket.disconnect();
+  socket = io(BACKEND);
+
+  socket.on('connect', () => {
+    updateGns3Pill(true);
+    addLog('Connected to backend server', 'info');
+    socket.emit('request_topology');
+  });
+
+  socket.on('disconnect', () => {
+    updateGns3Pill(false);
+    addLog('Disconnected from backend', 'critical');
+  });
+
+  socket.on('topology_update', (topo) => {
+    applyTopology(topo);
+  });
+
+  socket.on('fault_detected', (fault) => {
+    addLog(fault.message, 'critical');
+    faultCount++;
+    document.getElementById('stat-faults').textContent = faultCount;
+    markNodeFailed(fault.node_id);
+    showNotif(`⚠ FAULT: ${fault.message}`, 'err');
+  });
+
+  socket.on('node_recovered', (ev) => {
+    addLog(ev.message, 'success');
+    markNodeRecovered(ev.node_id);
+    showNotif(`✓ RECOVERED: ${ev.message}`, 'ok');
+  });
+
+  socket.on('reroute_applied', (ev) => {
+    addLog(`Reroute: ${ev.src}→${ev.dst} via [${ev.new_path.join(' → ')}]`, 'info');
+    highlightReroutePath(ev.new_path);
+  });
+}
+
+// ─── TOPOLOGY ─────────────────────────────
+async function fetchTopology() {
+  try {
+    const r = await fetch(`${BACKEND}/api/topology`);
+    const topo = await r.json();
+    applyTopology(topo);
+    addLog(`Topology loaded: ${topo.nodes.length} nodes, ${topo.links.length} links`, 'info');
+  } catch(e) {
+    addLog('Failed to fetch topology — is backend running?', 'critical');
+  }
+}
+
+function applyTopology(topo) {
+  nodes = {};
+  (topo.nodes || []).forEach(n => nodes[n.id] = n);
+  links = topo.links || [];
+
+  updateNodeList();
+  updateSelects();
+  updateStats();
+  updateWsLinks();
+  renderTopology();
+}
+
+// ─── STATS ────────────────────────────────
+function updateStats() {
+  const all = Object.values(nodes);
+  const up  = all.filter(n => n.alive && !n.failed).length;
+  const dn  = all.filter(n => !n.alive || n.failed).length;
+
+  document.getElementById('stat-nodes').textContent = all.length;
+  document.getElementById('stat-up').textContent    = up;
+  document.getElementById('stat-down').textContent  = dn;
+}
+
+// ─── NODE LIST ────────────────────────────
+function nodeIcon(type) {
+  if (!type) return '?';
+  if (type.includes('router') || type.includes('dynamips') || type.includes('iou')) return '⬡';
+  if (type.includes('ethernet_switch') || type.includes('switch')) return '◈';
+  return '◉';
+}
+
+function nodeClass(type) {
+  if (!type) return 'pc';
+  if (type.includes('router') || type.includes('dynamips') || type.includes('iou')) return 'router';
+  if (type.includes('switch')) return 'switch';
+  return 'pc';
+}
+
+function updateNodeList() {
+  const list = document.getElementById('node-list');
+  list.innerHTML = '';
+  Object.values(nodes).forEach(n => {
+    const cls = nodeClass(n.type);
+    const alive = n.alive && !n.failed;
+    const el = document.createElement('div');
+    el.className = `node-item${selectedNode === n.id ? ' selected' : ''}`;
+    el.innerHTML = `
+      <div class="node-badge ${cls}">${nodeIcon(n.type)}</div>
+      <div class="node-info">
+        <div class="node-name">${n.name}</div>
+        <div class="node-type">${cls.toUpperCase()}</div>
+      </div>
+      <div class="node-status-dot ${alive ? 'up' : n.status === 'stopped' ? 'down' : 'unknown'}"></div>
+    `;
+    el.onclick = () => selectNode(n.id);
+    list.appendChild(el);
+  });
+}
+
+function selectNode(nid) {
+  selectedNode = nid;
+  updateNodeList();
+  highlightNodeConnections(nid);
+}
+
+// ─── SELECTS ──────────────────────────────
+function updateSelects() {
+  const ids = ['path-src','path-dst','fault-node','reroute-src','reroute-dst','reroute-avoid'];
+  ids.forEach(id => {
+    const sel = document.getElementById(id);
+    const val = sel.value;
+    const placeholder = sel.options[0].text;
+    sel.innerHTML = `<option value="">${placeholder}</option>`;
+    Object.values(nodes)
+      .filter(n => n.type && !n.type.includes('cloud'))
+      .forEach(n => {
+        const o = document.createElement('option');
+        o.value = n.id;
+        o.textContent = n.name;
+        sel.appendChild(o);
+      });
+    if (val) sel.value = val;
+  });
+}
+
+// ─── TOPOLOGY SVG ─────────────────────────
+function renderTopology() {
+  const container = document.querySelector('.topology-area');
+  const W = container.clientWidth;
+  const H = container.clientHeight;
+
+  d3.select('#topology-svg').selectAll('*').remove();
+
+  svg = d3.select('#topology-svg')
+    .attr('width', W).attr('height', H);
+
+  const zoom = d3.zoom()
+    .scaleExtent([0.3, 3])
+    .on('zoom', e => g.attr('transform', e.transform));
+
+  svg.call(zoom);
+
+  const defs = svg.append('defs');
+
+  // Glow filter
+  const f = defs.append('filter').attr('id','glow');
+  f.append('feGaussianBlur').attr('stdDeviation','3').attr('result','blur');
+  const m = f.append('feMerge');
+  m.append('feMergeNode').attr('in','blur');
+  m.append('feMergeNode').attr('in','SourceGraphic');
+
+  // Arrow
+  defs.append('marker')
+    .attr('id','arrow').attr('viewBox','0 -5 10 10')
+    .attr('refX',20).attr('markerWidth',6).attr('markerHeight',6)
+    .attr('orient','auto')
+    .append('path').attr('d','M0,-5L10,0L0,5').attr('fill','#1a3050');
+
+  g = svg.append('g');
+
+  const nodeArr = Object.values(nodes);
+  const linkArr = links.map(l => ({
+    ...l,
+    source: l.source,
+    target: l.target
+  }));
+
+  // Place nodes in a nice layout
+  const routers = nodeArr.filter(n => nodeClass(n.type) === 'router');
+  const switches = nodeArr.filter(n => nodeClass(n.type) === 'switch');
+  const pcs = nodeArr.filter(n => nodeClass(n.type) === 'pc');
+
+  // Auto-position if no coordinates
+  const hasCoords = nodeArr.some(n => n.x !== 0 || n.y !== 0);
+  if (!hasCoords) {
+    const cx = W/2, cy = H/2;
+    // Routers in pentagon/ring
+    routers.forEach((n,i) => {
+      const angle = (i/routers.length)*2*Math.PI - Math.PI/2;
+      n.x = cx + 160 * Math.cos(angle);
+      n.y = cy + 120 * Math.sin(angle);
+    });
+    // Switches around routers
+    switches.forEach((n,i) => {
+      const angle = (i/switches.length)*2*Math.PI;
+      n.x = cx + 280 * Math.cos(angle);
+      n.y = cy + 200 * Math.sin(angle);
+    });
+    // PCs around switches
+    pcs.forEach((n,i) => {
+      const sw = switches[Math.floor(i/3) % switches.length];
+      const angle = (i%3/3)*2*Math.PI + Math.random()*0.5;
+      n.x = (sw?.x||cx) + 70*Math.cos(angle);
+      n.y = (sw?.y||cy) + 70*Math.sin(angle);
+    });
+  }
+
+  // Create lookup map for d3
+  const nodeById = {};
+  nodeArr.forEach(n => nodeById[n.id] = n);
+
+  // Draw links
+  linkSel = g.append('g').selectAll('line')
+    .data(linkArr)
+    .enter().append('line')
+    .attr('class', d => `link-line${d.status === 'down' ? ' failed' : ''}`)
+    .attr('stroke-dasharray', d => d.status === 'down' ? '6,4' : null)
+    .attr('x1', d => nodeById[d.source]?.x || 0)
+    .attr('y1', d => nodeById[d.source]?.y || 0)
+    .attr('x2', d => nodeById[d.target]?.x || 0)
+    .attr('y2', d => nodeById[d.target]?.y || 0)
+    .on('click', (e,d) => showLinkMenu(e,d));
+
+  // Draw node groups
+  const nodeGroups = g.append('g').selectAll('g')
+    .data(nodeArr)
+    .enter().append('g')
+    .attr('transform', d => `translate(${d.x},${d.y})`)
+    .call(d3.drag()
+      .on('drag', function(e,d) {
+        d.x = e.x; d.y = e.y;
+        d3.select(this).attr('transform',`translate(${e.x},${e.y})`);
+        linkSel
+          .attr('x1', l => nodeById[l.source]?.x || 0)
+          .attr('y1', l => nodeById[l.source]?.y || 0)
+          .attr('x2', l => nodeById[l.target]?.x || 0)
+          .attr('y2', l => nodeById[l.target]?.y || 0);
+      }))
+    .on('click', (e,d) => selectNode(d.id));
+
+  const cls = d => nodeClass(d.type);
+  const colorMap = { router:'#0088ff', switch:'#00cc66', pc:'#aa66ff' };
+  const shapeSize = { router:18, switch:16, pc:12 };
+
+  // Status ring
+  nodeGroups.append('circle')
+    .attr('r', d => shapeSize[cls(d)] + 5)
+    .attr('fill','none')
+    .attr('stroke', d => d.failed ? '#ff3355' : (d.alive ? '#00ff88' : '#3a5570'))
+    .attr('stroke-width', 1.5)
+    .attr('stroke-dasharray', d => d.alive ? null : '4,3')
+    .attr('opacity', 0.6);
+
+  // Main circle
+  nodeGroups.append('circle')
+    .attr('r', d => shapeSize[cls(d)])
+    .attr('fill', d => d.failed ? '#1a0a10' : `${colorMap[cls(d)]}22`)
+    .attr('stroke', d => d.failed ? '#ff3355' : colorMap[cls(d)])
+    .attr('stroke-width', 2)
+    .attr('filter','url(#glow)');
+
+  // Icon text
+  nodeGroups.append('text')
+    .attr('text-anchor','middle')
+    .attr('dy','0.35em')
+    .attr('fill', d => d.failed ? '#ff3355' : colorMap[cls(d)])
+    .attr('font-size', d => shapeSize[cls(d)] * 0.9)
+    .text(d => nodeIcon(d.type));
+
+  // Label
+  nodeGroups.append('text')
+    .attr('class','node-label')
+    .attr('y', d => shapeSize[cls(d)] + 14)
+    .text(d => d.name)
+    .attr('fill', d => d.failed ? '#ff3355' : '#c8dff0');
+}
+
+function resetZoom() {
+  d3.select('#topology-svg')
+    .transition().duration(400)
+    .call(d3.zoom().transform, d3.zoomIdentity);
+}
+
+function layoutForce() {
+  renderTopology();
+}
+
+// ─── PATH HIGHLIGHT ───────────────────────
+function highlightNodeConnections(nid) {
+  // Visual feedback on topology
+  if (!svg) return;
+  svg.selectAll('.link-line')
+    .classed('active-path', d => d.source === nid || d.target === nid);
+}
+
+function highlightReroutePath(pathNames) {
+  // Map names back to IDs
+  const nameToId = {};
+  Object.values(nodes).forEach(n => nameToId[n.name] = n.id);
+  const pathIds = pathNames.map(name => nameToId[name]).filter(Boolean);
+
+  if (!svg) return;
+  svg.selectAll('.link-line')
+    .classed('reroute-path', d => {
+      for (let i=0; i<pathIds.length-1; i++) {
+        if ((d.source===pathIds[i] && d.target===pathIds[i+1]) ||
+            (d.target===pathIds[i] && d.source===pathIds[i+1])) return true;
+      }
+      return false;
+    });
+
+  animatePacket(pathIds);
+}
+
+// Animate a packet along a path
+function animatePacket(pathIds) {
+  if (!svg || pathIds.length < 2) return;
+  const nodeById = {};
+  Object.values(nodes).forEach(n => nodeById[n.id] = n);
+
+  const pts = pathIds.map(id => nodeById[id]).filter(Boolean);
+  if (pts.length < 2) return;
+
+  const g_layer = svg.select('g');
+  const pkt = g_layer.append('circle')
+    .attr('class','packet-dot')
+    .attr('cx', pts[0].x).attr('cy', pts[0].y);
+
+  function animStep(i) {
+    if (i >= pts.length) { pkt.remove(); return; }
+    pkt.transition().duration(400)
+      .attr('cx', pts[i].x).attr('cy', pts[i].y)
+      .on('end', () => animStep(i+1));
+  }
+  animStep(1);
+}
+
+function markNodeFailed(nid) {
+  if (nodes[nid]) { nodes[nid].failed = true; nodes[nid].alive = false; }
+  updateNodeList(); updateStats(); renderTopology();
+}
+
+function markNodeRecovered(nid) {
+  if (nodes[nid]) { nodes[nid].failed = false; nodes[nid].alive = true; }
+  updateNodeList(); updateStats(); renderTopology();
+}
+
+// ─── PATH FINDER ──────────────────────────
+async function findPath() {
+  const src = document.getElementById('path-src').value;
+  const dst = document.getElementById('path-dst').value;
+  if (!src || !dst) { showNotif('Select source and destination', 'err'); return; }
+
+  const r = await fetch(`${BACKEND}/api/path`, {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({src, dst})
+  });
+  const result = await r.json();
+  const box = document.getElementById('path-result');
+
+  if (result.found) {
+    box.innerHTML = result.node_names.map((n,i) =>
+      `<span class="tag">${n}</span>${i<result.node_names.length-1?' → ':''}`
+    ).join('') + `<div style="margin-top:8px;color:var(--text3);font-size:10px">${result.hops} hops</div>`;
+    highlightReroutePath(result.node_names);
+    addLog(`Path: ${result.node_names.join(' → ')}`, 'info');
+  } else {
+    box.innerHTML = '<span style="color:var(--red)">No path found between selected nodes</span>';
+  }
+}
+
+async function findAllPaths() {
+  const src = document.getElementById('path-src').value;
+  const dst = document.getElementById('path-dst').value;
+  if (!src || !dst) { showNotif('Select source and destination', 'err'); return; }
+
+  const r = await fetch(`${BACKEND}/api/all_paths`, {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({src, dst})
+  });
+  const paths = await r.json();
+  const box = document.getElementById('path-result');
+
+  if (paths.length > 0) {
+    box.innerHTML = paths.slice(0,5).map((p,i) =>
+      `<div style="margin-bottom:6px;padding:4px;background:var(--bg2);border-radius:4px;">
+        <span style="color:var(--text3);font-size:10px">Path ${i+1} (${p.hops} hops):</span><br>
+        ${p.node_names.map(n=>`<span class="tag">${n}</span>`).join(' ')}
+      </div>`
+    ).join('');
+    addLog(`Found ${paths.length} paths between nodes`, 'info');
+  } else {
+    box.innerHTML = '<span style="color:var(--red)">No paths found</span>';
+  }
+}
+
+// ─── FAULT SIM ────────────────────────────
+async function simulateFault() {
+  const nid = document.getElementById('fault-node').value;
+  if (!nid) { showNotif('Select a node to fail', 'err'); return; }
+  const name = nodes[nid]?.name || nid;
+
+  await fetch(`${BACKEND}/api/simulate_fault`, {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({node_id: nid})
+  });
+
+  addLog(`Simulated fault on: ${name}`, 'critical');
+  showNotif(`Fault injected on ${name}`, 'err');
+  markNodeFailed(nid);
+}
+
+async function recoverNode() {
+  const nid = document.getElementById('fault-node').value;
+  if (!nid) { showNotif('Select a node to recover', 'err'); return; }
+  const name = nodes[nid]?.name || nid;
+
+  await fetch(`${BACKEND}/api/recover_node`, {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({node_id: nid})
+  });
+
+  addLog(`Recovery triggered for: ${name}`, 'success');
+  showNotif(`Recovery started for ${name}`, 'ok');
+}
+
+// ─── REROUTING ────────────────────────────
+async function triggerReroute() {
+  const src   = document.getElementById('reroute-src').value;
+  const dst   = document.getElementById('reroute-dst').value;
+  const avoid = document.getElementById('reroute-avoid').value;
+  if (!src || !dst) { showNotif('Select source and destination', 'err'); return; }
+
+  const r = await fetch(`${BACKEND}/api/reroute`, {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({src, dst, failed_node: avoid || null})
+  });
+  const result = await r.json();
+  const box = document.getElementById('reroute-result');
+
+  if (result.success) {
+    box.innerHTML = `<span style="color:var(--green)">✓ Rerouted (${result.hops} hops):</span><br>` +
+      result.path_names.map(n=>`<span class="tag">${n}</span>`).join(' → ');
+    highlightReroutePath(result.path_names);
+    addLog(`Reroute: ${result.path_names.join(' → ')}`, 'info');
+  } else {
+    box.innerHTML = '<span style="color:var(--red)">✗ No alternate path found</span>';
+    addLog('Reroute failed — no alternate path', 'critical');
+  }
+}
+
+// ─── MONITORING ───────────────────────────
+async function toggleMonitor() {
+  if (!monitoring) {
+    await fetch(`${BACKEND}/api/start_monitoring`, {method:'POST'});
+    monitoring = true;
+    document.getElementById('monitor-btn').textContent = '⏹ Stop Monitor';
+    document.getElementById('monitor-btn').classList.replace('success','danger');
+    updateMonitorPill(true);
+    addLog('Monitoring started', 'info');
+  } else {
+    await fetch(`${BACKEND}/api/stop_monitoring`, {method:'POST'});
+    monitoring = false;
+    document.getElementById('monitor-btn').textContent = '▶ Start Monitor';
+    document.getElementById('monitor-btn').classList.replace('danger','success');
+    updateMonitorPill(false);
+    addLog('Monitoring stopped', 'info');
+  }
+}
+
+async function startAllNodes() {
+  addLog('Starting all GNS3 nodes...', 'info');
+  const r = await fetch(`${BACKEND}/api/start_nodes`, {method:'POST'});
+  const res = await r.json();
+  addLog(`Started ${res.length} nodes`, 'success');
+  showNotif(`${res.length} nodes started`, 'ok');
+  setTimeout(fetchTopology, 3000);
+}
+
+// ─── WIRESHARK ────────────────────────────
+function updateWsLinks() {
+  const list = document.getElementById('ws-link-list');
+  if (links.length === 0) {
+    list.innerHTML = '<div style="color:var(--text3);font-size:11px;padding:4px">No links found</div>';
+    return;
+  }
+  const nodeById = {};
+  Object.values(nodes).forEach(n => nodeById[n.id] = n);
+
+  list.innerHTML = links.slice(0,6).map(l => {
+    const src = nodeById[l.source]?.name || l.source.slice(0,8);
+    const dst = nodeById[l.target]?.name || l.target.slice(0,8);
+    return `<div class="ws-link-item">
+      <span>${src} ↔ ${dst}</span>
+      <button class="btn" onclick="openWireshark('${l.id}')">🦈 Open</button>
+    </div>`;
+  }).join('');
+}
+
+async function openWireshark(linkId) {
+  const r = await fetch(`${BACKEND}/api/wireshark/open`, {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({link_id: linkId})
+  });
+  const res = await r.json();
+  if (res.status === 'error') showNotif(res.message, 'err');
+  else { addLog('Wireshark opened for link capture', 'info'); showNotif('Wireshark launched', 'ok'); }
+}
+
+// ─── EVENT LOG ────────────────────────────
+function addLog(msg, severity='info') {
+  const log = document.getElementById('fault-log');
+  const empty = log.querySelector('[style*="Waiting"]');
+  if (empty) empty.remove();
+
+  const now = new Date().toLocaleTimeString();
+  const colorMap = {critical:'var(--red)', warning:'var(--yellow)', info:'var(--accent)', success:'var(--green)'};
+  const icons = {critical:'⚠', warning:'!', info:'ℹ', success:'✓'};
+
+  const el = document.createElement('div');
+  el.className = `fault-item ${severity}`;
+  el.innerHTML = `
+    <div class="fault-msg"><span style="color:${colorMap[severity]}">${icons[severity]}</span> ${msg}</div>
+    <div class="fault-time">${now}</div>
+  `;
+  log.insertBefore(el, log.firstChild);
+
+  // Keep max 60 items
+  while (log.children.length > 60) log.removeChild(log.lastChild);
+}
+
+function clearLog() {
+  document.getElementById('fault-log').innerHTML =
+    '<div style="padding:20px;text-align:center;color:var(--text3)">Log cleared</div>';
+  faultCount = 0;
+  document.getElementById('stat-faults').textContent = 0;
+}
+
+// ─── PILLS ────────────────────────────────
+function updateGns3Pill(ok) {
+  const p = document.getElementById('gns3-pill');
+  p.className = `status-pill ${ok?'ok':'err'}`;
+  p.querySelector('span').textContent = ok ? 'GNS3 Connected' : 'GNS3 Disconnected';
+}
+
+function updateMonitorPill(active) {
+  const p = document.getElementById('monitor-pill');
+  p.className = `status-pill ${active?'ok':''}`;
+  p.querySelector('span').textContent = active ? 'Monitoring Active' : 'Monitor Off';
+}
+
+// ─── NOTIFICATIONS ────────────────────────
+function showNotif(msg, type='info') {
+  const el = document.createElement('div');
+  el.className = `notif${type==='err'?' err':type==='ok'?' ok':''}`;
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3500);
+}
+
+// ─── SETTINGS ────────────────────────────
+function openSettings() {
+  document.getElementById('settings-modal').classList.add('show');
+  document.getElementById('cfg-backend').value = BACKEND;
+}
+
+function closeSettings() {
+  document.getElementById('settings-modal').classList.remove('show');
+}
+
+function saveSettings() {
+  BACKEND = document.getElementById('cfg-backend').value.trim();
+  localStorage.setItem('backend', BACKEND);
+  closeSettings();
+  connectSocket();
+  showNotif('Settings saved. Reconnecting...', 'ok');
+}
+
+function showLinkMenu(e, d) {
+  addLog(`Link: ${nodes[d.source]?.name||d.source} ↔ ${nodes[d.target]?.name||d.target}`, 'info');
+}
+
+// ─── INIT ─────────────────────────────────
+window.addEventListener('load', () => {
+  connectSocket();
+  setTimeout(fetchTopology, 1000);
+});
+
+window.addEventListener('resize', () => {
+  if (Object.keys(nodes).length > 0) renderTopology();
+});
+
+// Click outside modal to close
+document.getElementById('settings-modal').addEventListener('click', e => {
+  if (e.target === e.currentTarget) closeSettings();
+});
+</script>
+</body>
+</html>
